@@ -19,6 +19,7 @@ import { LeadDetails } from "./LeadDetails";
 import { LeadFilters, type LeadFilterState } from "./LeadFilters";
 import { LeadForm } from "./LeadForm";
 import { formatCurrency, LeadTable } from "./LeadTable";
+import { PAGE_SIZES, Pagination } from "./Pagination";
 
 const initialFilters: LeadFilterState = {
   search: "",
@@ -33,6 +34,8 @@ export function LeadDashboard() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [filters, setFilters] = useState(initialFilters);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const now = useNow();
@@ -133,6 +136,13 @@ export function LeadDashboard() {
     () => filterLeads(leads, filters, now),
     [leads, filters, now],
   );
+  const pageCount = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+  // The list can shrink under the current page, e.g. after a delete.
+  const currentPage = Math.min(page, pageCount);
+  const pageLeads = filteredLeads.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
   const openLeads = leads.filter(
     (lead) => lead.status !== "WON" && lead.status !== "LOST",
   );
@@ -157,6 +167,11 @@ export function LeadDashboard() {
   const selectedLeadError = selectedLeadQuery.error
     ? "Unable to load lead details."
     : null;
+
+  function changeFilters(nextFilters: LeadFilterState) {
+    setFilters(nextFilters);
+    setPage(1);
+  }
 
   function exportLeads() {
     downloadLeadsCsv(filteredLeads);
@@ -223,8 +238,8 @@ export function LeadDashboard() {
             </div>
             <LeadFilters
               filters={filters}
-              onChange={setFilters}
-              onClear={() => setFilters(initialFilters)}
+              onChange={changeFilters}
+              onClear={() => changeFilters(initialFilters)}
               hasActiveFilters={hasActiveFilters}
             />
             {notice ? (
@@ -258,15 +273,30 @@ export function LeadDashboard() {
                 title="No matching leads found."
                 description="Adjust your search or clear filters to return to the full queue."
                 actionLabel="Clear filters"
-                onAction={() => setFilters(initialFilters)}
+                onAction={() => changeFilters(initialFilters)}
               />
             ) : (
-              <LeadTable
-                leads={filteredLeads}
-                now={now}
-                selectedLeadId={selectedLeadId}
-                onSelectLead={setSelectedLeadId}
-              />
+              <>
+                <LeadTable
+                  leads={pageLeads}
+                  now={now}
+                  selectedLeadId={selectedLeadId}
+                  onSelectLead={setSelectedLeadId}
+                />
+                {filteredLeads.length > PAGE_SIZES[0] ? (
+                  <Pagination
+                    page={currentPage}
+                    pageCount={pageCount}
+                    pageSize={pageSize}
+                    total={filteredLeads.length}
+                    onPageChange={setPage}
+                    onPageSizeChange={(size) => {
+                      setPageSize(size);
+                      setPage(1);
+                    }}
+                  />
+                ) : null}
+              </>
             )}
           </section>
         </section>

@@ -13,6 +13,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - Notes on leads
 - Follow-up reminders with overdue and due-today indicators
 - Search and filtering
+- Paginated lead queue
 - CSV export of the filtered lead queue
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
@@ -250,7 +251,7 @@ Intentionally left out to keep the project small:
 - Authentication
 - Role-based permissions
 - Advanced analytics
-- Pagination
+- Server-side pagination
 - Complex workflow automation
 - Deployment
 - CI/CD
@@ -258,7 +259,7 @@ Intentionally left out to keep the project small:
 ## Future Improvements
 
 - Authentication
-- Pagination
+- Server-side pagination
 - Richer analytics
 - AI-generated call summaries
 - AI-powered scoring
@@ -274,7 +275,7 @@ For 100+ sales reps, the application would need:
 - Authentication and authorization
 - Rate limiting
 - Stronger input sanitization and validation
-- Pagination and database indexing
+- Server-side pagination and database indexing
 - Monitoring and error tracking
 - Database backups
 - Audit logging
@@ -321,13 +322,14 @@ Manual E2E checklist:
 - Confirm PostgreSQL data remains
 - Search and filter leads
 - Clear filters
+- Page through more than 10 leads and change the page size
 - Export the filtered queue to CSV and open it in a spreadsheet
 - Confirm loading, empty, and error states
 
 ## Known Limitations
 
 - No authentication
-- No pagination
+- Pagination is client-side; the API returns all leads in one response
 - Simple deterministic scoring model
 - Local-only setup unless deployed
 - No audit log
