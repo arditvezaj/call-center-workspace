@@ -1,3 +1,4 @@
+import { getLastCallOutcome } from "@/lib/callOutcome";
 import type { Lead } from "@/types/lead";
 
 const COLUMNS: [header: string, value: (lead: Lead) => string | number | null][] =
@@ -14,7 +15,11 @@ const COLUMNS: [header: string, value: (lead: Lead) => string | number | null][]
     ["Last contact", (lead) => lead.lastContactAt],
     ["Follow-up", (lead) => lead.followUpAt],
     ["Created", (lead) => lead.createdAt],
-    ["Latest note", (lead) => lead.notes[0]?.content ?? null],
+    ["Last call outcome", (lead) => getLastCallOutcome(lead.notes)],
+    [
+      "Latest note",
+      (lead) => lead.notes.find((note) => note.content)?.content ?? null,
+    ],
   ];
 
 const PHONE_NUMBER = /^\+[\d\s().-]+$/;

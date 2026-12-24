@@ -1,0 +1,5 @@
+-- CreateEnum
+CREATE TYPE "CallOutcome" AS ENUM ('CONNECTED', 'CALLBACK_REQUESTED', 'NOT_INTERESTED', 'VOICEMAIL', 'NO_ANSWER', 'WRONG_NUMBER');
+
+-- AlterTable
+ALTER TABLE "Note" ADD COLUMN     "outcome" "CallOutcome";

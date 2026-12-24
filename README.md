@@ -11,6 +11,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - HOT / WARM / COLD classification
 - Sales workflow statuses
 - Notes on leads
+- Call logging with outcomes (connected, callback requested, not interested, voicemail, no answer, wrong number)
 - Follow-up reminders with overdue and due-today indicators
 - Search and filtering
 - Paginated lead queue
@@ -155,6 +156,7 @@ A note represents an interaction or call log for a lead.
 Fields:
 - `id`
 - `content`
+- `outcome` (set when the note logs a call)
 - `leadId`
 - `createdAt`
 
@@ -190,7 +192,7 @@ Endpoints:
   Deletes a lead and its notes.
 
 - `POST /notes`  
-  Creates a note, updates the related lead’s `lastContactAt`, and recalculates score/classification.
+  Creates a note, or logs a call when `outcome` is set (`content` is then optional). Updates the lead’s `lastContactAt` and recalculates score/classification, except for `VOICEMAIL`, `NO_ANSWER`, and `WRONG_NUMBER`, because the lead was not reached.
 
 - `GET /health`  
   Returns `200` when the API and database are available.
@@ -313,6 +315,7 @@ Manual E2E checklist:
 - Confirm `lastContactAt` updates
 - Add a note
 - Confirm empty notes are rejected
+- Log a call with no answer and confirm `lastContactAt` does not change
 - Schedule a follow-up, then clear it
 - Delete a lead
 - Confirm the lead and its notes are removed from the list

@@ -24,6 +24,15 @@ enum LeadClassification {
   COLD
 }
 
+enum CallOutcome {
+  CONNECTED
+  CALLBACK_REQUESTED
+  NOT_INTERESTED
+  VOICEMAIL
+  NO_ANSWER
+  WRONG_NUMBER
+}
+
 model Lead {
   id                String               @id @default(uuid())
 
@@ -54,6 +63,8 @@ model Note {
   id        String   @id @default(uuid())
 
   content   String
+
+  outcome   CallOutcome?
 
   leadId    String
 

@@ -14,7 +14,12 @@ import {
 } from "@/services/api";
 import { downloadLeadsCsv } from "@/lib/exportLeads";
 import { isFollowUpDue, useNow } from "@/lib/followUp";
-import type { Lead, LeadFormValues, LeadStatus } from "@/types/lead";
+import type {
+  Lead,
+  LeadFormValues,
+  LeadStatus,
+  NoteFormValues,
+} from "@/types/lead";
 import { LeadDetails } from "./LeadDetails";
 import { LeadFilters, type LeadFilterState } from "./LeadFilters";
 import { LeadForm } from "./LeadForm";
@@ -119,11 +124,11 @@ export function LeadDashboard() {
   });
 
   const createNoteMutation = useMutation({
-    mutationFn: (content: string) =>
-      createNote({ leadId: selectedLeadId as string, content }),
-    ...feedback("Failed to add note."),
-    onSuccess: async () => {
-      setNotice("Note added.");
+    mutationFn: (values: NoteFormValues) =>
+      createNote({ leadId: selectedLeadId as string, ...values }),
+    ...feedback("Failed to save note."),
+    onSuccess: async (_, { outcome }) => {
+      setNotice(outcome ? "Call logged." : "Note added.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["leads"] }),
         queryClient.invalidateQueries({ queryKey: ["lead", selectedLeadId] }),
@@ -316,7 +321,7 @@ export function LeadDashboard() {
             onUpdateLead={(values) => updateLeadMutation.mutate(values)}
             onUpdateStatus={(status) => updateStatusMutation.mutate(status)}
             onDeleteLead={setLeadPendingDelete}
-            onAddNote={(content) => createNoteMutation.mutateAsync(content)}
+            onAddNote={(values) => createNoteMutation.mutateAsync(values)}
             onUpdateFollowUp={(followUpAt) =>
               updateFollowUpMutation.mutate(followUpAt)
             }

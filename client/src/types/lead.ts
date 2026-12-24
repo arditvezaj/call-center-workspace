@@ -8,10 +8,19 @@ export type LeadStatus =
 
 export type LeadClassification = "HOT" | "WARM" | "COLD";
 
+export type CallOutcome =
+  | "CONNECTED"
+  | "CALLBACK_REQUESTED"
+  | "NOT_INTERESTED"
+  | "VOICEMAIL"
+  | "NO_ANSWER"
+  | "WRONG_NUMBER";
+
 export type Note = {
   id: string;
   leadId: string;
   content: string;
+  outcome: CallOutcome | null;
   createdAt: string;
 };
 
@@ -52,10 +61,21 @@ export type LeadUpdateValues = Omit<
   opportunityValue?: number | null;
 };
 
-export type CreateNoteValues = {
-  leadId: string;
+export type NoteFormValues = {
   content: string;
+  outcome?: CallOutcome;
 };
+
+export type CreateNoteValues = NoteFormValues & { leadId: string };
+
+export const CALL_OUTCOMES: CallOutcome[] = [
+  "CONNECTED",
+  "CALLBACK_REQUESTED",
+  "NOT_INTERESTED",
+  "VOICEMAIL",
+  "NO_ANSWER",
+  "WRONG_NUMBER",
+];
 
 export const LEAD_STATUSES: LeadStatus[] = [
   "NEW",

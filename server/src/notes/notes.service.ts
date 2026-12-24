@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Note } from '@prisma/client';
+import { CallOutcome, Note } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   LEAD_INCLUDE,
@@ -11,6 +11,13 @@ import {
   LeadScoringService,
 } from '../leads/lead-scoring.service';
 import { CreateNoteDto } from './dto/create-note.dto';
+
+// Calls that never reached the lead, so they do not count as contact.
+const UNREACHED_OUTCOMES: CallOutcome[] = [
+  CallOutcome.VOICEMAIL,
+  CallOutcome.NO_ANSWER,
+  CallOutcome.WRONG_NUMBER,
+];
 
 type NoteWithLead = Note & { lead: LeadResponse };
 
@@ -21,11 +28,17 @@ export class NotesService {
     private readonly scoring: LeadScoringService,
   ) {}
 
-  async create({ leadId, content }: CreateNoteDto): Promise<NoteWithLead> {
-    const trimmedContent = content.trim();
+  async create({
+    leadId,
+    content,
+    outcome,
+  }: CreateNoteDto): Promise<NoteWithLead> {
+    const trimmedContent = content?.trim() ?? '';
 
-    if (!trimmedContent) {
-      throw new BadRequestException('Note content must not be empty');
+    if (!trimmedContent && !outcome) {
+      throw new BadRequestException(
+        'Note content must not be empty unless a call outcome is given',
+      );
     }
 
     const lead = await this.prisma.lead.findUnique({
@@ -36,7 +49,8 @@ export class NotesService {
       throw new NotFoundException(`Lead with id "${leadId}" was not found`);
     }
 
-    const lastContactAt = new Date();
+    const wasReached = !outcome || !UNREACHED_OUTCOMES.includes(outcome);
+    const lastContactAt = wasReached ? new Date() : lead.lastContactAt;
     const score = this.scoring.calculateScore({
       ...lead,
       lastContactAt,
@@ -48,6 +62,7 @@ export class NotesService {
         data: {
           leadId,
           content: trimmedContent,
+          outcome,
         },
       });
 

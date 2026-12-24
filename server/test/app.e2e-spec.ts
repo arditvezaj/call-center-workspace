@@ -50,6 +50,21 @@ describe('API (e2e)', () => {
       .expect(200);
     expect(updated.body).toMatchObject({ score: 80, classification: 'HOT' });
 
+    await http().post('/notes').send({ leadId }).expect(400);
+    await http()
+      .post('/notes')
+      .send({ leadId, outcome: 'UNKNOWN' })
+      .expect(400);
+    const missed = await http()
+      .post('/notes')
+      .send({ leadId, outcome: 'NO_ANSWER' })
+      .expect(201);
+    expect(missed.body).toMatchObject({
+      content: '',
+      outcome: 'NO_ANSWER',
+      lead: { score: 80, lastContactAt: null },
+    });
+
     await http().post('/notes').send({ leadId, content: 'First' }).expect(201);
     const noted = await http()
       .post('/notes')
@@ -58,7 +73,7 @@ describe('API (e2e)', () => {
     expect(noted.body.lead.score).toBe(100);
     expect(
       noted.body.lead.notes.map((n: { content: string }) => n.content),
-    ).toEqual(['Second', 'First']);
+    ).toEqual(['Second', 'First', '']);
 
     const followUpAt = new Date(Date.now() + 86_400_000).toISOString();
     const url = `/leads/${leadId}/follow-up`;

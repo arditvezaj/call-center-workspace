@@ -1,10 +1,12 @@
 "use client";
 
+import { CALL_OUTCOME_LABELS, getLastCallOutcome } from "@/lib/callOutcome";
 import {
   LEAD_STATUSES,
   type Lead,
   type LeadFormValues,
   type LeadStatus,
+  type NoteFormValues,
 } from "@/types/lead";
 import { AddNoteForm } from "./AddNoteForm";
 import { ClassificationBadge } from "./ClassificationBadge";
@@ -28,7 +30,7 @@ type LeadDetailsProps = {
   onUpdateLead: (values: LeadFormValues) => void;
   onUpdateStatus: (status: LeadStatus) => void;
   onDeleteLead: (lead: Lead) => void;
-  onAddNote: (content: string) => Promise<unknown>;
+  onAddNote: (values: NoteFormValues) => Promise<unknown>;
   onUpdateFollowUp: (followUpAt: string | null) => void;
 };
 
@@ -151,6 +153,10 @@ export function LeadDetails({
               label="Last contact"
               value={formatDate(lead.lastContactAt)}
             />
+            <DetailRow
+              label="Last call"
+              value={getLastCallOutcome(lead.notes) ?? "No calls logged"}
+            />
           </div>
 
           <label className="grid gap-1 text-sm font-medium text-slate-700">
@@ -199,7 +205,9 @@ export function LeadDetails({
           </section>
 
           <section className="grid gap-3">
-            <h3 className="text-sm font-semibold text-slate-950">Notes</h3>
+            <h3 className="text-sm font-semibold text-slate-950">
+              Calls and notes
+            </h3>
             <AddNoteForm
               key={lead.id}
               isSubmitting={isAddingNote || isDeletingLead}
@@ -209,10 +217,10 @@ export function LeadDetails({
               {lead.notes.length === 0 ? (
                 <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-3">
                   <p className="text-sm font-medium text-slate-700">
-                    No notes yet
+                    No calls or notes yet
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    Add the first interaction note.
+                    Log the first call or add a note.
                   </p>
                 </div>
               ) : (
@@ -221,7 +229,14 @@ export function LeadDetails({
                     key={note.id}
                     className="rounded-md border border-slate-200 p-3"
                   >
-                    <p className="text-sm text-slate-800">{note.content}</p>
+                    {note.outcome ? (
+                      <p className="text-sm font-semibold text-slate-950">
+                        Call: {CALL_OUTCOME_LABELS[note.outcome]}
+                      </p>
+                    ) : null}
+                    {note.content ? (
+                      <p className="text-sm text-slate-800">{note.content}</p>
+                    ) : null}
                     <p className="mt-2 text-xs text-slate-500">
                       {formatDate(note.createdAt)}
                     </p>
