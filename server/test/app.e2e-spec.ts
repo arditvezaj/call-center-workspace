@@ -54,6 +54,19 @@ describe('API (e2e)', () => {
     expect(found.body).toMatchObject({
       duplicate: { match: 'email', lead: { id: leadId, name: 'E2E Lead' } },
     });
+    await check({
+      name: 'E2E Lead',
+      email: `${leadId}@example.com`,
+      excludeId: leadId,
+    })
+      .expect(200)
+      .expect({ duplicate: null });
+    const self = await check({
+      name: 'E2E Lead',
+      email: 'e2e@example.com',
+      excludeId: leadId,
+    }).expect(200);
+    expect(self.body.duplicate?.lead.id).not.toBe(leadId);
     await check({ name: 'Other', email: `${leadId}@example.com` })
       .expect(200)
       .expect({ duplicate: null });

@@ -3,6 +3,7 @@
 import { CALL_OUTCOME_LABELS, getLastCallOutcome } from "@/lib/callOutcome";
 import {
   LEAD_STATUSES,
+  type DuplicateLead,
   type Lead,
   type LeadFormValues,
   type LeadStatus,
@@ -26,8 +27,11 @@ type LeadDetailsProps = {
   isDeletingLead: boolean;
   isAddingNote: boolean;
   isUpdatingFollowUp: boolean;
+  duplicate: DuplicateLead | null;
   onClose: () => void;
   onUpdateLead: (values: LeadFormValues) => void;
+  onEditLead: () => void;
+  onViewDuplicate: (leadId: string) => void;
   onUpdateStatus: (status: LeadStatus) => void;
   onDeleteLead: (lead: Lead) => void;
   onAddNote: (values: NoteFormValues) => Promise<unknown>;
@@ -44,8 +48,11 @@ export function LeadDetails({
   isDeletingLead,
   isAddingNote,
   isUpdatingFollowUp,
+  duplicate,
   onClose,
   onUpdateLead,
+  onEditLead,
+  onViewDuplicate,
   onUpdateStatus,
   onDeleteLead,
   onAddNote,
@@ -200,7 +207,10 @@ export function LeadDetails({
               mode="edit"
               lead={lead}
               isSubmitting={isUpdatingLead || isDeletingLead}
+              duplicate={duplicate}
               onSubmit={onUpdateLead}
+              onEdit={onEditLead}
+              onViewDuplicate={onViewDuplicate}
             />
           </section>
 

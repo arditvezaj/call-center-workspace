@@ -17,7 +17,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - Paginated lead queue
 - CSV export of the filtered lead queue
 - CSV import with duplicate detection
-- Duplicate warning when creating a lead
+- Duplicate warning when creating or editing a lead
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
 
@@ -182,7 +182,7 @@ Endpoints:
   Creates a lead. The backend calculates score and classification.
 
 - `POST /leads/check-duplicate`  
-  Takes `name`, `company`, `email`, and `phone`, and returns `{ "duplicate": { "match", "lead" } }`, or `null` when no existing lead matches.
+  Takes `name`, `company`, `email`, `phone`, and an optional `excludeId` (the lead being edited), and returns `{ "duplicate": { "match", "lead" } }`, or `null` when no existing lead matches.
 
 - `POST /leads/import`  
   Creates up to 1000 leads from `{ "leads": [...] }`. Returns the number created and the rows skipped as duplicate or invalid.
@@ -240,13 +240,13 @@ Duplicate rows are skipped.
 
 ## Duplicate Detection
 
-Imported rows are compared with existing leads and earlier rows. The create form compares with existing leads and shows a warning, but the lead can still be created. A lead is a duplicate when it has:
+Imported rows are compared with existing leads and earlier rows. The create and edit forms compare with existing leads and show a warning, but the lead can still be saved. Edits are checked only when the name, company, email, or phone changes. A lead is a duplicate when it has:
 
 - The same email, ignoring case
 - The same phone, ignoring formatting, unless both leads have different emails
-- The same name and company, when the new lead has no email or phone
+- The same name and company, when the lead being checked has no email or phone
 
-Phone numbers with and without a country code are not matched. Editing a lead does not check for duplicates, and `POST /leads` does not reject them.
+Phone numbers with and without a country code are not matched. `POST /leads` and `PATCH /leads/:id` do not reject duplicates.
 
 ## Workflow
 
@@ -334,6 +334,7 @@ Manual E2E checklist:
 - Confirm score and classification are calculated
 - Confirm the lead appears in the list
 - Create a lead with the same email and confirm the duplicate warning
+- Change a lead's email to another lead's and confirm the duplicate warning
 - Edit lead details
 - Confirm score/classification recalculates when relevant
 - Change workflow status

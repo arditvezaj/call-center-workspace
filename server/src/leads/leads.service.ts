@@ -50,11 +50,13 @@ export class LeadsService {
     return this.scoring.toResponse(lead);
   }
 
-  /** Reports the existing lead that a new one would duplicate, if any. */
-  async checkDuplicate(
-    data: CheckDuplicateDto,
-  ): Promise<{ duplicate: Duplicate<LeadIdentity & { id: string }> | null }> {
+  /** Reports another lead that has the same details, if any. */
+  async checkDuplicate({
+    excludeId,
+    ...data
+  }: CheckDuplicateDto): Promise<{ duplicate: Duplicate<LeadIdentity & { id: string }> | null }> {
     const leads = await this.prisma.lead.findMany({
+      where: excludeId ? { id: { not: excludeId } } : {},
       select: { id: true, name: true, company: true, email: true, phone: true },
     });
 

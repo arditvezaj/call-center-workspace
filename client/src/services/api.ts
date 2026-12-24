@@ -44,15 +44,14 @@ export async function createLead(payload: LeadFormValues): Promise<Lead> {
   return data;
 }
 
-export async function checkDuplicate({
-  name,
-  company,
-  email,
-  phone,
-}: LeadFormValues): Promise<DuplicateLead | null> {
+/** Pass `excludeId` when editing, so the lead does not match itself. */
+export async function checkDuplicate(
+  { name, company, email, phone }: LeadFormValues,
+  excludeId?: string,
+): Promise<DuplicateLead | null> {
   const { data } = await api.post<{ duplicate: DuplicateLead | null }>(
     "/leads/check-duplicate",
-    cleanCreatePayload({ name, company, email, phone }),
+    cleanCreatePayload({ name, company, email, phone, excludeId }),
   );
   return data.duplicate;
 }

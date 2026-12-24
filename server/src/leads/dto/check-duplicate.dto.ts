@@ -16,4 +16,9 @@ export class CheckDuplicateDto {
   @IsOptional()
   @IsString()
   phone?: string | null;
+
+  /** The lead being edited, so that it does not match itself. */
+  @IsOptional()
+  @IsString()
+  excludeId?: string;
 }

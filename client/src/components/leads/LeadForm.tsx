@@ -220,7 +220,9 @@ export function LeadForm({
           {isSubmitting
             ? "Saving..."
             : mode === "edit"
-              ? "Save changes"
+              ? duplicate
+                ? "Save anyway"
+                : "Save changes"
               : duplicate
                 ? "Create anyway"
                 : "Create lead"}

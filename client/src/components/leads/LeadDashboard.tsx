@@ -41,6 +41,10 @@ export function LeadDashboard() {
   const [selectedLeadId, setSelectedLeadId] = useState<string | undefined>();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<DuplicateLead | null>(null);
+  const [editDuplicate, setEditDuplicate] = useState<{
+    leadId: string;
+    duplicate: DuplicateLead;
+  } | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [filters, setFilters] = useState(initialFilters);
@@ -49,6 +53,12 @@ export function LeadDashboard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const now = useNow();
+
+  function selectLead(leadId: string | undefined) {
+    setSelectedLeadId(leadId);
+    // The edit form starts over, so its warning no longer applies.
+    setEditDuplicate(null);
+  }
 
   // Every action replaces the message left by the previous one.
   const feedback = (failureMessage: string) => ({
@@ -85,7 +95,7 @@ export function LeadDashboard() {
       setDuplicate(duplicate);
       if (!lead) return;
 
-      setSelectedLeadId(lead.id);
+      selectLead(lead.id);
       setIsCreateOpen(false);
       setNotice("Lead created.");
       await queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -94,10 +104,27 @@ export function LeadDashboard() {
   });
 
   const updateLeadMutation = useMutation({
-    mutationFn: (values: LeadFormValues) =>
-      updateLead(selectedLeadId as string, values),
+    // Resolves to the duplicate instead of saving, like creating a lead.
+    mutationFn: async ({
+      current,
+      values,
+    }: {
+      current: Lead;
+      values: LeadFormValues;
+    }) => {
+      const found =
+        !editDuplicate && hasNewIdentity(current, values)
+          ? await checkDuplicate(values, current.id)
+          : null;
+      return found
+        ? { duplicate: found, lead: null }
+        : { duplicate: null, lead: await updateLead(current.id, values) };
+    },
     ...feedback("Failed to save lead."),
-    onSuccess: async (lead) => {
+    onSuccess: async ({ duplicate, lead }, { current }) => {
+      setEditDuplicate(duplicate && { leadId: current.id, duplicate });
+      if (!lead) return;
+
       setNotice("Lead updated.");
       queryClient.setQueryData(["lead", lead.id], lead);
       await queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -130,7 +157,7 @@ export function LeadDashboard() {
     mutationFn: deleteLead,
     ...feedback("Failed to delete lead."),
     onSuccess: async (lead) => {
-      setSelectedLeadId(undefined);
+      selectLead(undefined);
       setLeadPendingDelete(null);
       setNotice("Lead deleted.");
       queryClient.removeQueries({ queryKey: ["lead", lead.id] });
@@ -311,7 +338,7 @@ export function LeadDashboard() {
                   leads={pageLeads}
                   now={now}
                   selectedLeadId={selectedLeadId}
-                  onSelectLead={setSelectedLeadId}
+                  onSelectLead={selectLead}
                 />
                 {filteredLeads.length > PAGE_SIZES[0] ? (
                   <Pagination
@@ -342,8 +369,18 @@ export function LeadDashboard() {
             isDeletingLead={deleteLeadMutation.isPending}
             isAddingNote={createNoteMutation.isPending}
             isUpdatingFollowUp={updateFollowUpMutation.isPending}
-            onClose={() => setSelectedLeadId(undefined)}
-            onUpdateLead={(values) => updateLeadMutation.mutate(values)}
+            onClose={() => selectLead(undefined)}
+            duplicate={
+              editDuplicate?.leadId === selectedLeadId
+                ? (editDuplicate?.duplicate ?? null)
+                : null
+            }
+            onUpdateLead={(values) => {
+              const current = selectedLeadQuery.data;
+              if (current) updateLeadMutation.mutate({ current, values });
+            }}
+            onEditLead={() => setEditDuplicate(null)}
+            onViewDuplicate={selectLead}
             onUpdateStatus={(status) => updateStatusMutation.mutate(status)}
             onDeleteLead={setLeadPendingDelete}
             onAddNote={(values) => createNoteMutation.mutateAsync(values)}
@@ -384,7 +421,7 @@ export function LeadDashboard() {
               duplicate={duplicate}
               onEdit={() => setDuplicate(null)}
               onViewDuplicate={(leadId) => {
-                setSelectedLeadId(leadId);
+                selectLead(leadId);
                 setIsCreateOpen(false);
               }}
               onSubmit={(values) => createLeadMutation.mutate(values)}
@@ -449,6 +486,13 @@ export function LeadDashboard() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+/** Whether an edit changes the details used to detect duplicates. */
+function hasNewIdentity(lead: Lead, values: LeadFormValues) {
+  return (["name", "company", "email", "phone"] as const).some(
+    (key) => (values[key]?.trim() ?? "") !== (lead[key] ?? ""),
   );
 }
 
