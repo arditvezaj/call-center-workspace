@@ -44,6 +44,20 @@ describe('API (e2e)', () => {
     leadId = created.body.id;
     expect(created.body).toMatchObject({ score: 40, classification: 'COLD' });
 
+    const check = (body: object) =>
+      http().post('/leads/check-duplicate').send(body);
+    await check({ email: 'e2e@example.com' }).expect(400);
+    const found = await check({
+      name: 'Other',
+      email: 'E2E@example.com',
+    }).expect(200);
+    expect(found.body).toMatchObject({
+      duplicate: { match: 'email', lead: { id: leadId, name: 'E2E Lead' } },
+    });
+    await check({ name: 'Other', email: `${leadId}@example.com` })
+      .expect(200)
+      .expect({ duplicate: null });
+
     await http().patch(`/leads/${leadId}`).send({ name: null }).expect(400);
     const updated = await http()
       .patch(`/leads/${leadId}`)

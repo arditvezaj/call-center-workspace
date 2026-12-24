@@ -3,10 +3,12 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
 } from '@nestjs/common';
+import { CheckDuplicateDto } from './dto/check-duplicate.dto';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { ImportLeadsDto } from './dto/import-leads.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
@@ -31,6 +33,12 @@ export class LeadsController {
   @Post()
   create(@Body() body: CreateLeadDto) {
     return this.service.create(body);
+  }
+
+  @Post('check-duplicate')
+  @HttpCode(200)
+  checkDuplicate(@Body() body: CheckDuplicateDto) {
+    return this.service.checkDuplicate(body);
   }
 
   @Post('import')

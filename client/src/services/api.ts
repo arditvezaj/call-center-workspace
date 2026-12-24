@@ -1,6 +1,7 @@
 import axios from "axios";
 import type {
   CreateNoteValues,
+  DuplicateLead,
   ImportLeadRow,
   ImportResult,
   Lead,
@@ -41,6 +42,19 @@ export async function getLead(id: string): Promise<Lead> {
 export async function createLead(payload: LeadFormValues): Promise<Lead> {
   const { data } = await api.post<Lead>("/leads", cleanCreatePayload(payload));
   return data;
+}
+
+export async function checkDuplicate({
+  name,
+  company,
+  email,
+  phone,
+}: LeadFormValues): Promise<DuplicateLead | null> {
+  const { data } = await api.post<{ duplicate: DuplicateLead | null }>(
+    "/leads/check-duplicate",
+    cleanCreatePayload({ name, company, email, phone }),
+  );
+  return data.duplicate;
 }
 
 export async function importLeads(

@@ -114,3 +114,8 @@ export type ImportResult = {
     message: string;
   }[];
 };
+
+export type DuplicateLead = {
+  match: "email" | "phone" | "name and company";
+  lead: Pick<Lead, "id" | "name" | "company">;
+};

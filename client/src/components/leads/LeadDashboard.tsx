@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  checkDuplicate,
   createLead,
   createNote,
   deleteLead,
@@ -15,6 +16,7 @@ import {
 import { downloadLeadsCsv } from "@/lib/exportLeads";
 import { isFollowUpDue, useNow } from "@/lib/followUp";
 import type {
+  DuplicateLead,
   Lead,
   LeadFormValues,
   LeadStatus,
@@ -38,6 +40,7 @@ export function LeadDashboard() {
   const queryClient = useQueryClient();
   const [selectedLeadId, setSelectedLeadId] = useState<string | undefined>();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [duplicate, setDuplicate] = useState<DuplicateLead | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [filters, setFilters] = useState(initialFilters);
@@ -69,9 +72,19 @@ export function LeadDashboard() {
   });
 
   const createLeadMutation = useMutation({
-    mutationFn: createLead,
+    // Resolves to the duplicate instead of creating a lead. Submitting again
+    // while the warning is shown creates it anyway.
+    mutationFn: async (values: LeadFormValues) => {
+      const found = duplicate ? null : await checkDuplicate(values);
+      return found
+        ? { duplicate: found, lead: null }
+        : { duplicate: null, lead: await createLead(values) };
+    },
     ...feedback("Failed to save lead."),
-    onSuccess: async (lead) => {
+    onSuccess: async ({ duplicate, lead }) => {
+      setDuplicate(duplicate);
+      if (!lead) return;
+
       setSelectedLeadId(lead.id);
       setIsCreateOpen(false);
       setNotice("Lead created.");
@@ -190,6 +203,7 @@ export function LeadDashboard() {
 
   function openCreateDialog() {
     setActionError(null);
+    setDuplicate(null);
     setIsCreateOpen(true);
   }
 
@@ -367,6 +381,12 @@ export function LeadDashboard() {
             <LeadForm
               mode="create"
               isSubmitting={createLeadMutation.isPending}
+              duplicate={duplicate}
+              onEdit={() => setDuplicate(null)}
+              onViewDuplicate={(leadId) => {
+                setSelectedLeadId(leadId);
+                setIsCreateOpen(false);
+              }}
               onSubmit={(values) => createLeadMutation.mutate(values)}
               onCancel={() => setIsCreateOpen(false)}
             />

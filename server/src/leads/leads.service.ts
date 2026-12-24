@@ -7,12 +7,13 @@ import { LeadStatus } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CheckDuplicateDto } from './dto/check-duplicate.dto';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { ImportLeadsDto } from './dto/import-leads.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
-import { DuplicateFinder } from './duplicate-finder';
+import { Duplicate, DuplicateFinder, LeadIdentity } from './duplicate-finder';
 import {
   isClosed,
   LEAD_INCLUDE,
@@ -49,9 +50,20 @@ export class LeadsService {
     return this.scoring.toResponse(lead);
   }
 
+  /** Reports the existing lead that a new one would duplicate, if any. */
+  async checkDuplicate(
+    data: CheckDuplicateDto,
+  ): Promise<{ duplicate: Duplicate<LeadIdentity & { id: string }> | null }> {
+    const leads = await this.prisma.lead.findMany({
+      select: { id: true, name: true, company: true, email: true, phone: true },
+    });
+
+    return { duplicate: new DuplicateFinder(leads).find(data) };
+  }
+
   /** Creates the valid, new leads and reports why the others were skipped. */
   async importLeads({ leads: rows }: ImportLeadsDto): Promise<ImportResult> {
-    const duplicates = new DuplicateFinder(
+    const duplicates = new DuplicateFinder<LeadIdentity>(
       await this.prisma.lead.findMany({
         select: { name: true, company: true, email: true, phone: true },
       }),
@@ -77,12 +89,12 @@ export class LeadsService {
         continue;
       }
 
-      const match = duplicates.find(lead);
-      if (match) {
+      const duplicate = duplicates.find(lead);
+      if (duplicate) {
         skipped.push({
           index,
           reason: 'DUPLICATE',
-          message: `same ${match} as another lead`,
+          message: `same ${duplicate.match} as another lead`,
         });
         continue;
       }

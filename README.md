@@ -17,6 +17,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - Paginated lead queue
 - CSV export of the filtered lead queue
 - CSV import with duplicate detection
+- Duplicate warning when creating a lead
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
 
@@ -180,6 +181,9 @@ Endpoints:
 - `POST /leads`  
   Creates a lead. The backend calculates score and classification.
 
+- `POST /leads/check-duplicate`  
+  Takes `name`, `company`, `email`, and `phone`, and returns `{ "duplicate": { "match", "lead" } }`, or `null` when no existing lead matches.
+
 - `POST /leads/import`  
   Creates up to 1000 leads from `{ "leads": [...] }`. Returns the number created and the rows skipped as duplicate or invalid.
 
@@ -232,13 +236,17 @@ Recommended actions:
 
 The file needs a header row with a `Name` column. `Company`, `Email`, `Phone`, `Status`, `Opportunity value`, and `Last contact` (ISO date, such as `2026-01-31`) are optional, and other columns are ignored. Files exported from the app can be imported again, but notes and follow-ups are not included.
 
-Each row is compared with existing leads and earlier rows, and skipped when it has:
+Duplicate rows are skipped.
+
+## Duplicate Detection
+
+Imported rows are compared with existing leads and earlier rows. The create form compares with existing leads and shows a warning, but the lead can still be created. A lead is a duplicate when it has:
 
 - The same email, ignoring case
 - The same phone, ignoring formatting, unless both leads have different emails
-- The same name and company, when the row has no email or phone
+- The same name and company, when the new lead has no email or phone
 
-Phone numbers with and without a country code are not matched. Creating a lead by hand does not check for duplicates.
+Phone numbers with and without a country code are not matched. Editing a lead does not check for duplicates, and `POST /leads` does not reject them.
 
 ## Workflow
 
@@ -325,6 +333,7 @@ Manual E2E checklist:
 - Create a lead
 - Confirm score and classification are calculated
 - Confirm the lead appears in the list
+- Create a lead with the same email and confirm the duplicate warning
 - Edit lead details
 - Confirm score/classification recalculates when relevant
 - Change workflow status

@@ -10,43 +10,46 @@ export type DuplicateMatch = 'email' | 'phone' | 'name and company';
 // Shorter values are extensions or placeholders shared by unrelated leads.
 const MIN_PHONE_DIGITS = 7;
 
-/** Finds leads that match one already added. */
-export class DuplicateFinder {
-  private readonly emails = new Set<string>();
-  private readonly emailsByPhone = new Map<string, string[]>();
-  private readonly names = new Set<string>();
+export type Duplicate<T> = { match: DuplicateMatch; lead: T };
 
-  constructor(leads: LeadIdentity[] = []) {
+/** Finds the lead, among those already added, that another one duplicates. */
+export class DuplicateFinder<T extends LeadIdentity> {
+  private readonly byEmail = new Map<string, T>();
+  private readonly byPhone = new Map<string, T[]>();
+  private readonly byName = new Map<string, T>();
+
+  constructor(leads: T[] = []) {
     leads.forEach((lead) => this.add(lead));
   }
 
-  add(lead: LeadIdentity): void {
+  add(lead: T): void {
     const email = normalizeText(lead.email);
     const phone = normalizePhone(lead.phone);
 
-    if (email) this.emails.add(email);
+    if (email) this.byEmail.set(email, lead);
     if (phone) {
-      this.emailsByPhone.set(phone, [
-        ...(this.emailsByPhone.get(phone) ?? []),
-        email,
-      ]);
+      this.byPhone.set(phone, [...(this.byPhone.get(phone) ?? []), lead]);
     }
-    this.names.add(nameKey(lead));
+    this.byName.set(nameKey(lead), lead);
   }
 
-  find(lead: LeadIdentity): DuplicateMatch | null {
+  find(lead: LeadIdentity): Duplicate<T> | null {
     const email = normalizeText(lead.email);
     const phone = normalizePhone(lead.phone);
 
-    if (email && this.emails.has(email)) return 'email';
+    const sameEmail = email && this.byEmail.get(email);
+    if (sameEmail) return { match: 'email', lead: sameEmail };
 
     // Colleagues can share an office number, so two different emails on the
     // same phone are treated as two people.
-    const samePhone = this.emailsByPhone.get(phone) ?? [];
-    if (samePhone.some((other) => !other || !email)) return 'phone';
+    const samePhone = this.byPhone
+      .get(phone)
+      ?.find((other) => !email || !normalizeText(other.email));
+    if (samePhone) return { match: 'phone', lead: samePhone };
 
-    if (!lead.email && !lead.phone && this.names.has(nameKey(lead))) {
-      return 'name and company';
+    const sameName = this.byName.get(nameKey(lead));
+    if (sameName && !email && !normalizeText(lead.phone)) {
+      return { match: 'name and company', lead: sameName };
     }
 
     return null;

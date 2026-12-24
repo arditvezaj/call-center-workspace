@@ -37,6 +37,14 @@ describe('DuplicateFinder', () => {
       null,
     ],
   ])('checks %s', (_, lead, expected) => {
-    expect(finder.find({ name: 'Someone', ...lead })).toBe(expected);
+    expect(finder.find({ name: 'Someone', ...lead })?.match ?? null).toBe(
+      expected,
+    );
+  });
+
+  it('returns the matching lead', () => {
+    expect(finder.find({ name: 'X', phone: '5550109999' })?.lead.name).toBe(
+      'No Email',
+    );
   });
 });
