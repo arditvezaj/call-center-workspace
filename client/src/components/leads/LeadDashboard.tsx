@@ -20,6 +20,7 @@ import type {
   LeadStatus,
   NoteFormValues,
 } from "@/types/lead";
+import { ImportLeadsDialog } from "./ImportLeadsDialog";
 import { LeadDetails } from "./LeadDetails";
 import { LeadFilters, type LeadFilterState } from "./LeadFilters";
 import { LeadForm } from "./LeadForm";
@@ -37,6 +38,7 @@ export function LeadDashboard() {
   const queryClient = useQueryClient();
   const [selectedLeadId, setSelectedLeadId] = useState<string | undefined>();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
@@ -207,12 +209,21 @@ export function LeadDashboard() {
                 Manage leads, prioritize opportunities, and track sales workflow.
               </p>
             </div>
-            <button
-              onClick={openCreateDialog}
-              className="h-10 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white"
-            >
-              Create Lead
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="h-10 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Import CSV
+              </button>
+              <button
+                onClick={openCreateDialog}
+                className="h-10 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white"
+              >
+                Create Lead
+              </button>
+            </div>
           </header>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -361,6 +372,10 @@ export function LeadDashboard() {
             />
           </section>
         </div>
+      ) : null}
+
+      {isImportOpen ? (
+        <ImportLeadsDialog onClose={() => setIsImportOpen(false)} />
       ) : null}
 
       {leadPendingDelete ? (

@@ -91,3 +91,26 @@ export const LEAD_CLASSIFICATIONS: LeadClassification[] = [
   "WARM",
   "COLD",
 ];
+
+/** A CSV row; the API validates and converts the values. */
+export type ImportLeadRow = Partial<
+  Record<
+    | "name"
+    | "company"
+    | "email"
+    | "phone"
+    | "status"
+    | "opportunityValue"
+    | "lastContactAt",
+    string
+  >
+>;
+
+export type ImportResult = {
+  created: number;
+  skipped: {
+    index: number;
+    reason: "DUPLICATE" | "INVALID";
+    message: string;
+  }[];
+};

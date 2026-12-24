@@ -16,6 +16,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - Search and filtering
 - Paginated lead queue
 - CSV export of the filtered lead queue
+- CSV import with duplicate detection
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
 
@@ -179,6 +180,9 @@ Endpoints:
 - `POST /leads`  
   Creates a lead. The backend calculates score and classification.
 
+- `POST /leads/import`  
+  Creates up to 1000 leads from `{ "leads": [...] }`. Returns the number created and the rows skipped as duplicate or invalid.
+
 - `PATCH /leads/:id`  
   Updates lead fields and recalculates score/classification.
 
@@ -223,6 +227,18 @@ Recommended actions:
 - `COLD`: Nurture lead
 - Follow-up date reached: Follow up now
 - `WON` or `LOST`: No action needed
+
+## CSV Import
+
+The file needs a header row with a `Name` column. `Company`, `Email`, `Phone`, `Status`, `Opportunity value`, and `Last contact` (ISO date, such as `2026-01-31`) are optional, and other columns are ignored. Files exported from the app can be imported again, but notes and follow-ups are not included.
+
+Each row is compared with existing leads and earlier rows, and skipped when it has:
+
+- The same email, ignoring case
+- The same phone, ignoring formatting, unless both leads have different emails
+- The same name and company, when the row has no email or phone
+
+Phone numbers with and without a country code are not matched. Creating a lead by hand does not check for duplicates.
 
 ## Workflow
 
@@ -327,6 +343,7 @@ Manual E2E checklist:
 - Clear filters
 - Page through more than 10 leads and change the page size
 - Export the filtered queue to CSV and open it in a spreadsheet
+- Import a CSV, then import it again and confirm every row is skipped as a duplicate
 - Confirm loading, empty, and error states
 
 ## Known Limitations

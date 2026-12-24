@@ -8,6 +8,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { CreateLeadDto } from './dto/create-lead.dto';
+import { ImportLeadsDto } from './dto/import-leads.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
@@ -30,6 +31,11 @@ export class LeadsController {
   @Post()
   create(@Body() body: CreateLeadDto) {
     return this.service.create(body);
+  }
+
+  @Post('import')
+  importLeads(@Body() body: ImportLeadsDto) {
+    return this.service.importLeads(body);
   }
 
   @Patch(':id')

@@ -13,6 +13,7 @@ describe('LeadsService', () => {
   let prisma: {
     lead: {
       create: jest.Mock;
+      createMany: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
       update: jest.Mock;
@@ -24,6 +25,7 @@ describe('LeadsService', () => {
     prisma = {
       lead: {
         create: jest.fn(),
+        createMany: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
@@ -106,6 +108,45 @@ describe('LeadsService', () => {
       classification: LeadClassification.COLD,
       recommendedAction: 'Nurture lead',
     });
+  });
+
+  it('imports new leads and reports duplicate and invalid rows', async () => {
+    prisma.lead.findMany.mockResolvedValue([
+      { name: 'Jane', company: null, email: 'jane@example.com', phone: null },
+    ]);
+    prisma.lead.createMany.mockImplementation(({ data }) =>
+      Promise.resolve({ count: data.length }),
+    );
+
+    const result = await service.importLeads({
+      leads: [
+        { name: ' New ', email: 'new@example.com', opportunityValue: '9000' },
+        { name: 'Jane B', email: 'JANE@example.com' },
+        { name: 'New again', email: 'new@example.com' },
+        { name: '', email: 'x@example.com' },
+        { name: 'Bad', email: 'nope', opportunityValue: 'abc' },
+        { name: 'Week', lastContactAt: '2026-W10' },
+        { name: 'Extra', id: 'injected' },
+      ],
+    });
+
+    const [{ data }] = prisma.lead.createMany.mock.calls[0];
+    expect(data).toHaveLength(2);
+    expect(data[0]).toMatchObject({
+      name: 'New',
+      opportunityValue: 9000,
+      score: 45,
+      classification: LeadClassification.COLD,
+    });
+    expect(data[1]).not.toHaveProperty('id');
+    expect(result.created).toBe(2);
+    expect(result.skipped.map(({ index, reason }) => [index, reason])).toEqual([
+      [1, 'DUPLICATE'],
+      [2, 'DUPLICATE'],
+      [3, 'INVALID'],
+      [4, 'INVALID'],
+      [5, 'INVALID'],
+    ]);
   });
 
   describe('with a stored lead', () => {

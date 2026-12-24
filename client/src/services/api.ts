@@ -1,6 +1,8 @@
 import axios from "axios";
 import type {
   CreateNoteValues,
+  ImportLeadRow,
+  ImportResult,
   Lead,
   LeadFormValues,
   LeadStatus,
@@ -38,6 +40,13 @@ export async function getLead(id: string): Promise<Lead> {
 
 export async function createLead(payload: LeadFormValues): Promise<Lead> {
   const { data } = await api.post<Lead>("/leads", cleanCreatePayload(payload));
+  return data;
+}
+
+export async function importLeads(
+  leads: ImportLeadRow[],
+): Promise<ImportResult> {
+  const { data } = await api.post<ImportResult>("/leads/import", { leads });
   return data;
 }
 

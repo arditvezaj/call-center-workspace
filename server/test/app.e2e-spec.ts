@@ -2,10 +2,11 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { PrismaService } from './../prisma/prisma.service';
 import { AppModule } from './../src/app.module';
 import { configureApp } from './../src/app.setup';
 
-// Runs against the database in DATABASE_URL and removes the lead it creates.
+// Runs against the database in DATABASE_URL and removes the leads it creates.
 describe('API (e2e)', () => {
   let app: INestApplication<App>;
   let leadId: string | undefined;
@@ -99,5 +100,36 @@ describe('API (e2e)', () => {
     await http().delete(`/leads/${leadId}`).expect(200);
     await http().get(`/leads/${leadId}`).expect(404);
     leadId = undefined;
+  });
+
+  it('imports leads and skips the same rows the second time', async () => {
+    const http = () => request(app.getHttpServer());
+    const tag = `import-${Date.now()}`;
+    // Long enough to exceed the default 100 KB body limit.
+    const leads = Array.from({ length: 1000 }, (_, i) => ({
+      name: `${tag} ${i}`,
+      company: 'Import test company '.repeat(5),
+      email: `${tag}-${i}@example.com`,
+    }));
+
+    try {
+      const first = await http().post('/leads/import').send({ leads });
+      expect(first.status).toBe(201);
+      expect(first.body).toEqual({ created: 1000, skipped: [] });
+
+      const second = await http().post('/leads/import').send({ leads });
+      expect(second.body.created).toBe(0);
+      expect(second.body.skipped).toHaveLength(1000);
+
+      await http().post('/leads/import').send({ leads: [] }).expect(400);
+      await http()
+        .post('/leads/import')
+        .send({ leads: [...leads, leads[0]] })
+        .expect(400);
+    } finally {
+      await app
+        .get(PrismaService)
+        .lead.deleteMany({ where: { name: { startsWith: tag } } });
+    }
   });
 });
