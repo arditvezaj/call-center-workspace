@@ -1,0 +1,65 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP
+  QUALIFIED
+  WON
+  LOST
+}
+
+enum LeadClassification {
+  HOT
+  WARM
+  COLD
+}
+
+model Lead {
+  id                String               @id @default(uuid())
+
+  name              String
+  company           String?
+  email             String?
+  phone             String?
+
+  status            LeadStatus           @default(NEW)
+
+  score             Int                  @default(0)
+
+  classification    LeadClassification   @default(COLD)
+
+  opportunityValue  Float?
+
+  lastContactAt     DateTime?
+
+  followUpAt        DateTime?
+
+  notes             Note[]
+
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+}
+
+model Note {
+  id        String   @id @default(uuid())
+
+  content   String
+
+  leadId    String
+
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+}
