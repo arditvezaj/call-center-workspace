@@ -13,6 +13,7 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - Notes on leads
 - Follow-up reminders with overdue and due-today indicators
 - Search and filtering
+- CSV export of the filtered lead queue
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
 
@@ -320,6 +321,7 @@ Manual E2E checklist:
 - Confirm PostgreSQL data remains
 - Search and filter leads
 - Clear filters
+- Export the filtered queue to CSV and open it in a spreadsheet
 - Confirm loading, empty, and error states
 
 ## Known Limitations

@@ -12,6 +12,7 @@ import {
   updateLead,
   updateLeadStatus,
 } from "@/services/api";
+import { downloadLeadsCsv } from "@/lib/exportLeads";
 import { isFollowUpDue, useNow } from "@/lib/followUp";
 import type { Lead, LeadFormValues, LeadStatus } from "@/types/lead";
 import { LeadDetails } from "./LeadDetails";
@@ -156,6 +157,15 @@ export function LeadDashboard() {
   const selectedLeadError = selectedLeadQuery.error
     ? "Unable to load lead details."
     : null;
+
+  function exportLeads() {
+    downloadLeadsCsv(filteredLeads);
+    setActionError(null);
+    setNotice(
+      `Exported ${filteredLeads.length} ${filteredLeads.length === 1 ? "lead" : "leads"}.`,
+    );
+  }
+
   function openCreateDialog() {
     setActionError(null);
     setIsCreateOpen(true);
@@ -193,13 +203,23 @@ export function LeadDashboard() {
           </div>
 
           <section className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-950">
-                Lead queue
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Highest-scoring leads are shown first.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-950">
+                  Lead queue
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Highest-scoring leads are shown first.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={exportLeads}
+                disabled={filteredLeads.length === 0}
+                className="h-10 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+              >
+                Export CSV ({filteredLeads.length})
+              </button>
             </div>
             <LeadFilters
               filters={filters}
