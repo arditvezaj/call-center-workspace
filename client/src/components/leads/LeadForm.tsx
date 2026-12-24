@@ -1,12 +1,21 @@
 import { FormEvent, useState } from "react";
-import { LEAD_STATUSES, type Lead, type LeadFormValues } from "@/types/lead";
+import {
+  LEAD_STATUSES,
+  type DuplicateLead,
+  type Lead,
+  type LeadFormValues,
+} from "@/types/lead";
 import { formatStatus } from "./StatusBadge";
 
 type LeadFormProps = {
   lead?: Lead;
   mode: "create" | "edit";
   isSubmitting: boolean;
+  /** Existing lead that the submitted values match. */
+  duplicate?: DuplicateLead | null;
   onSubmit: (values: LeadFormValues) => void;
+  onEdit?: () => void;
+  onViewDuplicate?: (leadId: string) => void;
   onCancel?: () => void;
 };
 
@@ -25,7 +34,10 @@ export function LeadForm({
   lead,
   mode,
   isSubmitting,
+  duplicate,
   onSubmit,
+  onEdit,
+  onViewDuplicate,
   onCancel,
 }: LeadFormProps) {
   const [values, setValues] = useState<LeadFormValues>(() => {
@@ -61,6 +73,7 @@ export function LeadForm({
     value: LeadFormValues[Key],
   ) {
     setValues({ ...values, [key]: value });
+    onEdit?.();
     if (errors[key]) {
       setErrors({ ...errors, [key]: undefined });
     }
@@ -168,6 +181,26 @@ export function LeadForm({
           </label>
         ) : null}
       </div>
+      {duplicate ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+        >
+          <p>
+            Possible duplicate: {duplicate.lead.name}
+            {duplicate.lead.company ? ` (${duplicate.lead.company})` : ""} has
+            the same {duplicate.match}.
+          </p>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => onViewDuplicate?.(duplicate.lead.id)}
+            className="font-semibold underline disabled:cursor-not-allowed"
+          >
+            View existing lead
+          </button>
+        </div>
+      ) : null}
       <div className="flex items-center justify-end gap-2">
         {onCancel ? (
           <button
@@ -186,9 +219,13 @@ export function LeadForm({
         >
           {isSubmitting
             ? "Saving..."
-            : mode === "create"
-              ? "Create lead"
-              : "Save changes"}
+            : mode === "edit"
+              ? duplicate
+                ? "Save anyway"
+                : "Save changes"
+              : duplicate
+                ? "Create anyway"
+                : "Create lead"}
         </button>
       </div>
     </form>

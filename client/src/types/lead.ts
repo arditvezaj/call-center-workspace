@@ -8,10 +8,19 @@ export type LeadStatus =
 
 export type LeadClassification = "HOT" | "WARM" | "COLD";
 
+export type CallOutcome =
+  | "CONNECTED"
+  | "CALLBACK_REQUESTED"
+  | "NOT_INTERESTED"
+  | "VOICEMAIL"
+  | "NO_ANSWER"
+  | "WRONG_NUMBER";
+
 export type Note = {
   id: string;
   leadId: string;
   content: string;
+  outcome: CallOutcome | null;
   createdAt: string;
 };
 
@@ -52,10 +61,21 @@ export type LeadUpdateValues = Omit<
   opportunityValue?: number | null;
 };
 
-export type CreateNoteValues = {
-  leadId: string;
+export type NoteFormValues = {
   content: string;
+  outcome?: CallOutcome;
 };
+
+export type CreateNoteValues = NoteFormValues & { leadId: string };
+
+export const CALL_OUTCOMES: CallOutcome[] = [
+  "CONNECTED",
+  "CALLBACK_REQUESTED",
+  "NOT_INTERESTED",
+  "VOICEMAIL",
+  "NO_ANSWER",
+  "WRONG_NUMBER",
+];
 
 export const LEAD_STATUSES: LeadStatus[] = [
   "NEW",
@@ -71,3 +91,31 @@ export const LEAD_CLASSIFICATIONS: LeadClassification[] = [
   "WARM",
   "COLD",
 ];
+
+/** A CSV row; the API validates and converts the values. */
+export type ImportLeadRow = Partial<
+  Record<
+    | "name"
+    | "company"
+    | "email"
+    | "phone"
+    | "status"
+    | "opportunityValue"
+    | "lastContactAt",
+    string
+  >
+>;
+
+export type ImportResult = {
+  created: number;
+  skipped: {
+    index: number;
+    reason: "DUPLICATE" | "INVALID";
+    message: string;
+  }[];
+};
+
+export type DuplicateLead = {
+  match: "email" | "phone" | "name and company";
+  lead: Pick<Lead, "id" | "name" | "company">;
+};

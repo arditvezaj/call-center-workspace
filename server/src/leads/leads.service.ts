@@ -4,11 +4,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { LeadStatus } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CheckDuplicateDto } from './dto/check-duplicate.dto';
 import { CreateLeadDto } from './dto/create-lead.dto';
+import { ImportLeadsDto } from './dto/import-leads.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
+import { Duplicate, DuplicateFinder, LeadIdentity } from './duplicate-finder';
 import {
   isClosed,
   LEAD_INCLUDE,
@@ -16,6 +21,16 @@ import {
   LeadScoringService,
   LeadWithNotes,
 } from './lead-scoring.service';
+
+export type ImportResult = {
+  created: number;
+  /** `index` is the position of the row in the request. */
+  skipped: {
+    index: number;
+    reason: 'DUPLICATE' | 'INVALID';
+    message: string;
+  }[];
+};
 
 @Injectable()
 export class LeadsService {
@@ -27,20 +42,72 @@ export class LeadsService {
   async create(data: CreateLeadDto): Promise<LeadResponse> {
     this.validateStatus(data.status);
 
-    const leadData = this.normalizeLeadDates(data);
-    const score = this.scoring.calculateScore(leadData);
-    const classification = this.scoring.classify(score);
-
     const lead = await this.prisma.lead.create({
-      data: {
-        ...leadData,
-        score,
-        classification,
-      },
+      data: this.buildCreateData(data),
       include: LEAD_INCLUDE,
     });
 
     return this.scoring.toResponse(lead);
+  }
+
+  /** Reports another lead that has the same details, if any. */
+  async checkDuplicate({
+    excludeId,
+    ...data
+  }: CheckDuplicateDto): Promise<{ duplicate: Duplicate<LeadIdentity & { id: string }> | null }> {
+    const leads = await this.prisma.lead.findMany({
+      where: excludeId ? { id: { not: excludeId } } : {},
+      select: { id: true, name: true, company: true, email: true, phone: true },
+    });
+
+    return { duplicate: new DuplicateFinder(leads).find(data) };
+  }
+
+  /** Creates the valid, new leads and reports why the others were skipped. */
+  async importLeads({ leads: rows }: ImportLeadsDto): Promise<ImportResult> {
+    const duplicates = new DuplicateFinder<LeadIdentity>(
+      await this.prisma.lead.findMany({
+        select: { name: true, company: true, email: true, phone: true },
+      }),
+    );
+    const newLeads: ReturnType<typeof this.buildCreateData>[] = [];
+    const skipped: ImportResult['skipped'] = [];
+
+    for (const [index, row] of rows.entries()) {
+      const lead = plainToInstance(CreateLeadDto, row);
+      const errors = (await validate(lead, { whitelist: true })).flatMap(
+        ({ constraints }) => Object.values(constraints ?? {}),
+      );
+      // Some ISO 8601 formats pass validation but are not supported by Date.
+      if (
+        !errors.length &&
+        lead.lastContactAt &&
+        Number.isNaN(Date.parse(lead.lastContactAt))
+      ) {
+        errors.push('lastContactAt must be a valid date');
+      }
+      if (errors.length) {
+        skipped.push({ index, reason: 'INVALID', message: errors.join(', ') });
+        continue;
+      }
+
+      const duplicate = duplicates.find(lead);
+      if (duplicate) {
+        skipped.push({
+          index,
+          reason: 'DUPLICATE',
+          message: `same ${duplicate.match} as another lead`,
+        });
+        continue;
+      }
+
+      duplicates.add(lead);
+      newLeads.push(this.buildCreateData(lead));
+    }
+
+    const { count } = await this.prisma.lead.createMany({ data: newLeads });
+
+    return { created: count, skipped };
   }
 
   async findAll(): Promise<LeadResponse[]> {
@@ -151,6 +218,17 @@ export class LeadsService {
     });
 
     return this.scoring.toResponse(lead);
+  }
+
+  private buildCreateData(data: CreateLeadDto) {
+    const leadData = this.normalizeLeadDates(data);
+    const score = this.scoring.calculateScore(leadData);
+
+    return {
+      ...leadData,
+      score,
+      classification: this.scoring.classify(score),
+    };
   }
 
   private async findLeadOrThrow(id: string): Promise<LeadWithNotes> {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  checkDuplicate,
   createLead,
   createNote,
   deleteLead,
@@ -12,12 +13,21 @@ import {
   updateLead,
   updateLeadStatus,
 } from "@/services/api";
+import { downloadLeadsCsv } from "@/lib/exportLeads";
 import { isFollowUpDue, useNow } from "@/lib/followUp";
-import type { Lead, LeadFormValues, LeadStatus } from "@/types/lead";
+import type {
+  DuplicateLead,
+  Lead,
+  LeadFormValues,
+  LeadStatus,
+  NoteFormValues,
+} from "@/types/lead";
+import { ImportLeadsDialog } from "./ImportLeadsDialog";
 import { LeadDetails } from "./LeadDetails";
 import { LeadFilters, type LeadFilterState } from "./LeadFilters";
 import { LeadForm } from "./LeadForm";
 import { formatCurrency, LeadTable } from "./LeadTable";
+import { PAGE_SIZES, Pagination } from "./Pagination";
 
 const initialFilters: LeadFilterState = {
   search: "",
@@ -30,11 +40,25 @@ export function LeadDashboard() {
   const queryClient = useQueryClient();
   const [selectedLeadId, setSelectedLeadId] = useState<string | undefined>();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [duplicate, setDuplicate] = useState<DuplicateLead | null>(null);
+  const [editDuplicate, setEditDuplicate] = useState<{
+    leadId: string;
+    duplicate: DuplicateLead;
+  } | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [filters, setFilters] = useState(initialFilters);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const now = useNow();
+
+  function selectLead(leadId: string | undefined) {
+    setSelectedLeadId(leadId);
+    // The edit form starts over, so its warning no longer applies.
+    setEditDuplicate(null);
+  }
 
   // Every action replaces the message left by the previous one.
   const feedback = (failureMessage: string) => ({
@@ -58,10 +82,20 @@ export function LeadDashboard() {
   });
 
   const createLeadMutation = useMutation({
-    mutationFn: createLead,
+    // Resolves to the duplicate instead of creating a lead. Submitting again
+    // while the warning is shown creates it anyway.
+    mutationFn: async (values: LeadFormValues) => {
+      const found = duplicate ? null : await checkDuplicate(values);
+      return found
+        ? { duplicate: found, lead: null }
+        : { duplicate: null, lead: await createLead(values) };
+    },
     ...feedback("Failed to save lead."),
-    onSuccess: async (lead) => {
-      setSelectedLeadId(lead.id);
+    onSuccess: async ({ duplicate, lead }) => {
+      setDuplicate(duplicate);
+      if (!lead) return;
+
+      selectLead(lead.id);
       setIsCreateOpen(false);
       setNotice("Lead created.");
       await queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -70,10 +104,27 @@ export function LeadDashboard() {
   });
 
   const updateLeadMutation = useMutation({
-    mutationFn: (values: LeadFormValues) =>
-      updateLead(selectedLeadId as string, values),
+    // Resolves to the duplicate instead of saving, like creating a lead.
+    mutationFn: async ({
+      current,
+      values,
+    }: {
+      current: Lead;
+      values: LeadFormValues;
+    }) => {
+      const found =
+        !editDuplicate && hasNewIdentity(current, values)
+          ? await checkDuplicate(values, current.id)
+          : null;
+      return found
+        ? { duplicate: found, lead: null }
+        : { duplicate: null, lead: await updateLead(current.id, values) };
+    },
     ...feedback("Failed to save lead."),
-    onSuccess: async (lead) => {
+    onSuccess: async ({ duplicate, lead }, { current }) => {
+      setEditDuplicate(duplicate && { leadId: current.id, duplicate });
+      if (!lead) return;
+
       setNotice("Lead updated.");
       queryClient.setQueryData(["lead", lead.id], lead);
       await queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -106,7 +157,7 @@ export function LeadDashboard() {
     mutationFn: deleteLead,
     ...feedback("Failed to delete lead."),
     onSuccess: async (lead) => {
-      setSelectedLeadId(undefined);
+      selectLead(undefined);
       setLeadPendingDelete(null);
       setNotice("Lead deleted.");
       queryClient.removeQueries({ queryKey: ["lead", lead.id] });
@@ -115,11 +166,11 @@ export function LeadDashboard() {
   });
 
   const createNoteMutation = useMutation({
-    mutationFn: (content: string) =>
-      createNote({ leadId: selectedLeadId as string, content }),
-    ...feedback("Failed to add note."),
-    onSuccess: async () => {
-      setNotice("Note added.");
+    mutationFn: (values: NoteFormValues) =>
+      createNote({ leadId: selectedLeadId as string, ...values }),
+    ...feedback("Failed to save note."),
+    onSuccess: async (_, { outcome }) => {
+      setNotice(outcome ? "Call logged." : "Note added.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["leads"] }),
         queryClient.invalidateQueries({ queryKey: ["lead", selectedLeadId] }),
@@ -131,6 +182,13 @@ export function LeadDashboard() {
   const filteredLeads = useMemo(
     () => filterLeads(leads, filters, now),
     [leads, filters, now],
+  );
+  const pageCount = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+  // The list can shrink under the current page, e.g. after a delete.
+  const currentPage = Math.min(page, pageCount);
+  const pageLeads = filteredLeads.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
   );
   const openLeads = leads.filter(
     (lead) => lead.status !== "WON" && lead.status !== "LOST",
@@ -156,8 +214,23 @@ export function LeadDashboard() {
   const selectedLeadError = selectedLeadQuery.error
     ? "Unable to load lead details."
     : null;
+
+  function changeFilters(nextFilters: LeadFilterState) {
+    setFilters(nextFilters);
+    setPage(1);
+  }
+
+  function exportLeads() {
+    downloadLeadsCsv(filteredLeads);
+    setActionError(null);
+    setNotice(
+      `Exported ${filteredLeads.length} ${filteredLeads.length === 1 ? "lead" : "leads"}.`,
+    );
+  }
+
   function openCreateDialog() {
     setActionError(null);
+    setDuplicate(null);
     setIsCreateOpen(true);
   }
 
@@ -177,12 +250,21 @@ export function LeadDashboard() {
                 Manage leads, prioritize opportunities, and track sales workflow.
               </p>
             </div>
-            <button
-              onClick={openCreateDialog}
-              className="h-10 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white"
-            >
-              Create Lead
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="h-10 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Import CSV
+              </button>
+              <button
+                onClick={openCreateDialog}
+                className="h-10 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white"
+              >
+                Create Lead
+              </button>
+            </div>
           </header>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -193,18 +275,28 @@ export function LeadDashboard() {
           </div>
 
           <section className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-950">
-                Lead queue
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Highest-scoring leads are shown first.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-950">
+                  Lead queue
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Highest-scoring leads are shown first.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={exportLeads}
+                disabled={filteredLeads.length === 0}
+                className="h-10 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+              >
+                Export CSV ({filteredLeads.length})
+              </button>
             </div>
             <LeadFilters
               filters={filters}
-              onChange={setFilters}
-              onClear={() => setFilters(initialFilters)}
+              onChange={changeFilters}
+              onClear={() => changeFilters(initialFilters)}
               hasActiveFilters={hasActiveFilters}
             />
             {notice ? (
@@ -238,15 +330,30 @@ export function LeadDashboard() {
                 title="No matching leads found."
                 description="Adjust your search or clear filters to return to the full queue."
                 actionLabel="Clear filters"
-                onAction={() => setFilters(initialFilters)}
+                onAction={() => changeFilters(initialFilters)}
               />
             ) : (
-              <LeadTable
-                leads={filteredLeads}
-                now={now}
-                selectedLeadId={selectedLeadId}
-                onSelectLead={setSelectedLeadId}
-              />
+              <>
+                <LeadTable
+                  leads={pageLeads}
+                  now={now}
+                  selectedLeadId={selectedLeadId}
+                  onSelectLead={selectLead}
+                />
+                {filteredLeads.length > PAGE_SIZES[0] ? (
+                  <Pagination
+                    page={currentPage}
+                    pageCount={pageCount}
+                    pageSize={pageSize}
+                    total={filteredLeads.length}
+                    onPageChange={setPage}
+                    onPageSizeChange={(size) => {
+                      setPageSize(size);
+                      setPage(1);
+                    }}
+                  />
+                ) : null}
+              </>
             )}
           </section>
         </section>
@@ -262,11 +369,21 @@ export function LeadDashboard() {
             isDeletingLead={deleteLeadMutation.isPending}
             isAddingNote={createNoteMutation.isPending}
             isUpdatingFollowUp={updateFollowUpMutation.isPending}
-            onClose={() => setSelectedLeadId(undefined)}
-            onUpdateLead={(values) => updateLeadMutation.mutate(values)}
+            onClose={() => selectLead(undefined)}
+            duplicate={
+              editDuplicate?.leadId === selectedLeadId
+                ? (editDuplicate?.duplicate ?? null)
+                : null
+            }
+            onUpdateLead={(values) => {
+              const current = selectedLeadQuery.data;
+              if (current) updateLeadMutation.mutate({ current, values });
+            }}
+            onEditLead={() => setEditDuplicate(null)}
+            onViewDuplicate={selectLead}
             onUpdateStatus={(status) => updateStatusMutation.mutate(status)}
             onDeleteLead={setLeadPendingDelete}
-            onAddNote={(content) => createNoteMutation.mutateAsync(content)}
+            onAddNote={(values) => createNoteMutation.mutateAsync(values)}
             onUpdateFollowUp={(followUpAt) =>
               updateFollowUpMutation.mutate(followUpAt)
             }
@@ -301,11 +418,21 @@ export function LeadDashboard() {
             <LeadForm
               mode="create"
               isSubmitting={createLeadMutation.isPending}
+              duplicate={duplicate}
+              onEdit={() => setDuplicate(null)}
+              onViewDuplicate={(leadId) => {
+                selectLead(leadId);
+                setIsCreateOpen(false);
+              }}
               onSubmit={(values) => createLeadMutation.mutate(values)}
               onCancel={() => setIsCreateOpen(false)}
             />
           </section>
         </div>
+      ) : null}
+
+      {isImportOpen ? (
+        <ImportLeadsDialog onClose={() => setIsImportOpen(false)} />
       ) : null}
 
       {leadPendingDelete ? (
@@ -359,6 +486,13 @@ export function LeadDashboard() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+/** Whether an edit changes the details used to detect duplicates. */
+function hasNewIdentity(lead: Lead, values: LeadFormValues) {
+  return (["name", "company", "email", "phone"] as const).some(
+    (key) => (values[key]?.trim() ?? "") !== (lead[key] ?? ""),
   );
 }
 

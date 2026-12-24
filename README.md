@@ -11,8 +11,13 @@ Leads are scored automatically, sorted by priority, and paired with a recommende
 - HOT / WARM / COLD classification
 - Sales workflow statuses
 - Notes on leads
+- Call logging with outcomes (connected, callback requested, not interested, voicemail, no answer, wrong number)
 - Follow-up reminders with overdue and due-today indicators
 - Search and filtering
+- Paginated lead queue
+- CSV export of the filtered lead queue
+- CSV import with duplicate detection
+- Duplicate warning when creating or editing a lead
 - Persistent PostgreSQL storage
 - Recommended next actions for sales reps
 
@@ -153,6 +158,7 @@ A note represents an interaction or call log for a lead.
 Fields:
 - `id`
 - `content`
+- `outcome` (set when the note logs a call)
 - `leadId`
 - `createdAt`
 
@@ -175,6 +181,12 @@ Endpoints:
 - `POST /leads`  
   Creates a lead. The backend calculates score and classification.
 
+- `POST /leads/check-duplicate`  
+  Takes `name`, `company`, `email`, `phone`, and an optional `excludeId` (the lead being edited), and returns `{ "duplicate": { "match", "lead" } }`, or `null` when no existing lead matches.
+
+- `POST /leads/import`  
+  Creates up to 1000 leads from `{ "leads": [...] }`. Returns the number created and the rows skipped as duplicate or invalid.
+
 - `PATCH /leads/:id`  
   Updates lead fields and recalculates score/classification.
 
@@ -188,7 +200,7 @@ Endpoints:
   Deletes a lead and its notes.
 
 - `POST /notes`  
-  Creates a note, updates the related lead’s `lastContactAt`, and recalculates score/classification.
+  Creates a note, or logs a call when `outcome` is set (`content` is then optional). Updates the lead’s `lastContactAt` and recalculates score/classification, except for `VOICEMAIL`, `NO_ANSWER`, and `WRONG_NUMBER`, because the lead was not reached.
 
 - `GET /health`  
   Returns `200` when the API and database are available.
@@ -220,6 +232,22 @@ Recommended actions:
 - Follow-up date reached: Follow up now
 - `WON` or `LOST`: No action needed
 
+## CSV Import
+
+The file needs a header row with a `Name` column. `Company`, `Email`, `Phone`, `Status`, `Opportunity value`, and `Last contact` (ISO date, such as `2026-01-31`) are optional, and other columns are ignored. Files exported from the app can be imported again, but notes and follow-ups are not included.
+
+Duplicate rows are skipped.
+
+## Duplicate Detection
+
+Imported rows are compared with existing leads and earlier rows. The create and edit forms compare with existing leads and show a warning, but the lead can still be saved. Edits are checked only when the name, company, email, or phone changes. A lead is a duplicate when it has:
+
+- The same email, ignoring case
+- The same phone, ignoring formatting, unless both leads have different emails
+- The same name and company, when the lead being checked has no email or phone
+
+Phone numbers with and without a country code are not matched. `POST /leads` and `PATCH /leads/:id` do not reject duplicates.
+
 ## Workflow
 
 Supported lead statuses:
@@ -249,7 +277,7 @@ Intentionally left out to keep the project small:
 - Authentication
 - Role-based permissions
 - Advanced analytics
-- Pagination
+- Server-side pagination
 - Complex workflow automation
 - Deployment
 - CI/CD
@@ -257,7 +285,7 @@ Intentionally left out to keep the project small:
 ## Future Improvements
 
 - Authentication
-- Pagination
+- Server-side pagination
 - Richer analytics
 - AI-generated call summaries
 - AI-powered scoring
@@ -273,7 +301,7 @@ For 100+ sales reps, the application would need:
 - Authentication and authorization
 - Rate limiting
 - Stronger input sanitization and validation
-- Pagination and database indexing
+- Server-side pagination and database indexing
 - Monitoring and error tracking
 - Database backups
 - Audit logging
@@ -305,12 +333,15 @@ Manual E2E checklist:
 - Create a lead
 - Confirm score and classification are calculated
 - Confirm the lead appears in the list
+- Create a lead with the same email and confirm the duplicate warning
+- Change a lead's email to another lead's and confirm the duplicate warning
 - Edit lead details
 - Confirm score/classification recalculates when relevant
 - Change workflow status
 - Confirm `lastContactAt` updates
 - Add a note
 - Confirm empty notes are rejected
+- Log a call with no answer and confirm `lastContactAt` does not change
 - Schedule a follow-up, then clear it
 - Delete a lead
 - Confirm the lead and its notes are removed from the list
@@ -320,12 +351,15 @@ Manual E2E checklist:
 - Confirm PostgreSQL data remains
 - Search and filter leads
 - Clear filters
+- Page through more than 10 leads and change the page size
+- Export the filtered queue to CSV and open it in a spreadsheet
+- Import a CSV, then import it again and confirm every row is skipped as a duplicate
 - Confirm loading, empty, and error states
 
 ## Known Limitations
 
 - No authentication
-- No pagination
+- Pagination is client-side; the API returns all leads in one response
 - Simple deterministic scoring model
 - Local-only setup unless deployed
 - No audit log
